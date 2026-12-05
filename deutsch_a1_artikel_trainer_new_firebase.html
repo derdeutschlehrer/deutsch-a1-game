@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Deutsch A1 – Artikel Trainer</title>
+<style>
+:root{--ink:#24304a;--muted:#65718a;--blue:#4263eb;--purple:#7950f2;--green:#2f9e44;--red:#e03131;--paper:#fff;--bg:#f3f5ff}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(135deg,#edf2ff,#fff0f6);font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:var(--ink)}
+main{max-width:980px;margin:28px auto;padding:16px}.hero,.panel{background:#fff;border-radius:22px;padding:22px;box-shadow:0 10px 35px #26345a12;margin-bottom:18px}
+.hero{background:linear-gradient(120deg,#4263eb,#7950f2);color:#fff}.hero h1{margin:0 0 6px;font-size:clamp(1.7rem,5vw,2.5rem)}.hero p{margin:0;opacity:.92}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}.row>*{flex:1}
+input,select,button{font:inherit;border-radius:12px;padding:12px;border:1px solid #d9def0}
+input,select{width:100%;background:#fff;color:var(--ink)}button{border:0;background:var(--blue);color:#fff;font-weight:700;cursor:pointer}button.secondary{background:#e9edff;color:#3046a5}button:disabled{opacity:.5;cursor:not-allowed}
+.progress{height:10px;background:#e9ecf7;border-radius:99px;overflow:hidden;margin:12px 0}.progress>div{height:100%;background:linear-gradient(90deg,#4263eb,#f06595);width:0}
+.question{font-size:1.25rem;line-height:1.8;margin:18px 0}.blank{display:inline-block;min-width:105px;color:#7950f2;font-weight:800;border-bottom:2px solid #7950f2;text-align:center}
+.tag{display:inline-block;background:#f1f3ff;color:#4654a3;padding:4px 9px;border-radius:8px;font-size:.86rem}
+.feedback{min-height:28px;font-weight:700;margin:10px 0}.good{color:var(--green)}.bad{color:var(--red)}.hidden{display:none!important}
+table{width:100%;border-collapse:collapse;margin-top:12px}th,td{text-align:left;padding:10px;border-bottom:1px solid #edf0f7}th{color:var(--muted);font-size:.9rem}
+.small{color:var(--muted);font-size:.9rem}.notice{background:#fff8db;border:1px solid #ffe08a;padding:12px;border-radius:12px;color:#6b5200}
+footer{text-align:center;color:var(--muted);font-size:.85rem;padding:12px}
+</style>
+</head>
+<body>
+<main>
+ <header class="hero"><h1>Deutsch A1 – Artikel Trainer</h1><p>Übe der, die, das und ein, eine. 100 Fragen · Nominativ</p></header>
+ <section class="panel" id="setup">
+  <h2>Willkommen!</h2>
+  <p>Enter your name to begin. Your final score will be saved to the shared online scoreboard.</p>
+  <div class="row"><input id="studentName" maxlength="30" placeholder="Your name" autocomplete="name"><button id="startBtn">Start practice</button></div>
+  <p id="setupMsg" class="feedback"></p>
+ </section>
+ <section class="panel hidden" id="quiz">
+  <div class="row"><div><strong id="studentLabel"></strong><div class="small" id="progressLabel">Question 1 of 100</div></div><div style="text-align:right"><span class="tag" id="scoreLabel">Score: 0 / 100</span></div></div>
+  <div class="progress"><div id="progressBar"></div></div>
+  <div class="question" id="questionText"></div>
+  <div class="row"><select id="answerSelect"><option value="">Choose the article…</option><option value="der">der</option><option value="die">die</option><option value="das">das</option><option value="ein">ein</option><option value="eine">eine</option><option value="none">— ohne Artikel</option></select><button id="checkBtn">Check answer</button></div>
+  <div id="feedback" class="feedback" aria-live="polite"></div>
+  <p id="translation" class="small hidden"></p>
+  <div class="row"><button class="secondary" id="nextBtn" disabled>Next question</button><button class="secondary" id="quitBtn">Exit practice</button></div>
+ </section>
+ <section class="panel hidden" id="finished">
+  <h2>Well done!</h2><p id="finalText"></p><p id="saveStatus" class="feedback"></p>
+  <button id="showBoardBtn">View shared scoreboard</button>
+ </section>
+ <section class="panel" id="board">
+  <div class="row"><div><h2 style="margin:0">Shared scoreboard</h2><p class="small">Scores submitted from all devices appear here.</p></div><button class="secondary" id="refreshBtn">Refresh</button></div>
+  <div id="boardStatus" class="small">Loading scoreboard…</div>
+  <table><thead><tr><th>Rank</th><th>Name</th><th>Score</th><th>Completed</th></tr></thead><tbody id="scoreRows"><tr><td colspan="4">No scores loaded yet.</td></tr></tbody></table>
+ </section>
+ <section class="panel">
+  <h3>Teacher information</h3>
+  <p class="small">This starter uses Firebase Firestore for shared score storage. Configure your Firebase project and publish the Firestore security rules before using it with students. The old local-only browser storage is not used.</p>
+  <p class="notice">Privacy: use first names or classroom nicknames only. Do not enter phone numbers, addresses, or other private information.</p>
+ </section>
+ <footer>Deutsch A1 Artikel Trainer</footer>
+</main>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+import { getFirestore, collection, addDoc, getDocs, query, orderBy, limit, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+
+// Firebase Web App configuration supplied by the user.
+const firebaseConfig = {
+  apiKey: "AIzaSyDJBDbQNGA6LoDXLmHpujgp_v9zf3M8rvI",
+  authDomain: "deutsch-a1-trainer.firebaseapp.com",
+  projectId: "deutsch-a1-trainer",
+  storageBucket: "deutsch-a1-trainer.firebasestorage.app",
+  messagingSenderId: "13444760854",
+  appId: "1:13444760854:web:58e567d4992e298d1b7c37"
+};
+
+const $ = id => document.getElementById(id);
+const configured = Object.values(firebaseConfig).every(v => v && !String(v).includes("PASTE_"));
+let db, auth, ready = false;
+if (configured) {
+  try {
+    const app = initializeApp(firebaseConfig);
+    db = getFirestore(app);
+    auth = getAuth(app);
+    await signInAnonymously(auth);
+    ready = true;
+  } catch (e) {
+    console.error(e);
+    $("setupMsg").textContent = "Firebase connection failed. Check your Firebase configuration and Anonymous Authentication settings.";
+  }
+} else {
+  $("setupMsg").textContent = "Firebase setup is not finished yet. Add your Firebase configuration to enable shared score saving.";
+  $("boardStatus").textContent = "Connect Firebase to load the shared scoreboard.";
+}
+
+// A compact editable set of 100 Nominative practice items.
+// Each item uses an English prompt, one target noun with gender, correct choice, and translation.
+const base = [
+ ["Hund","m","ein","der","klein","dog"],
+ ["Katze","f","eine","die","süß","cat"],
+ ["Kind","n","ein","das","freundlich","child"],
+ ["Mann","m","ein","der","nett","man"],
+ ["Frau","f","eine","die","freundlich","woman"],
+ ["Buch","n","ein","das","interessant","book"],
+ ["Auto","n","ein","das","neu","car"],
+ ["Haus","n","ein","das","groß","house"],
+ ["Blume","f","eine","die","schön","flower"],
+ ["Apfel","m","ein","der","rot","apple"],
+ ["Tisch","m","ein","der","alt","table"],
+ ["Lampe","f","eine","die","hell","lamp"],
+ ["Fenster","n","ein","das","offen","window"],
+ ["Stuhl","m","ein","der","bequem","chair"],
+ ["Schule","f","eine","die","modern","school"],
+ ["Lehrer","m","ein","der","hilfsbereit","teacher"],
+ ["Telefon","n","ein","das","praktisch","telephone"],
+ ["Tasche","f","eine","die","schwer","bag"],
+ ["Vogel","m","ein","der","laut","bird"],
+ ["Fahrrad","n","ein","das","schnell","bicycle"]
+];
+const settings = [
+ ["Hier ist ___ {n} ({g}). ___ {n} ist {a}.","Here is a {en}. The {en} is {aEn}."],
+ ["Dort steht ___ {n} ({g}). ___ {n} ist {a}.","There is a {en} over there. The {en} is {aEn}."],
+ ["Auf dem Bild ist ___ {n} ({g}). ___ {n} ist {a}.","There is a {en} in the picture. The {en} is {aEn}."],
+ ["Im Zimmer ist ___ {n} ({g}). ___ {n} ist {a}.","There is a {en} in the room. The {en} is {aEn}."],
+ ["Heute ist hier ___ {n} ({g}). ___ {n} ist {a}.","Today there is a {en} here. The {en} is {aEn}."]
+];
+const adjectiveEnglish = {"klein":"small","süß":"cute","freundlich":"friendly","nett":"nice","interessant":"interesting","neu":"new","groß":"big","schön":"beautiful","rot":"red","alt":"old","hell":"bright","offen":"open","bequem":"comfortable","modern":"modern","hilfsbereit":"helpful","praktisch":"practical","schwer":"heavy","laut":"loud","schnell":"fast"};
+const questions=[];
+for(let i=0;i<100;i++){
+ const [noun,g,ind,def,adj,en]=base[i%base.length];
+ const [template,translation]=settings[Math.floor(i/base.length)%settings.length];
+ const prompt=template.replaceAll("{n}",noun).replace("{g}",g).replace("{a}",adj);
+ const meaning=translation.replace("{en}",en).replace("{aEn}",adjectiveEnglish[adj]||adj);
+ questions.push({prompt,first:ind,second:def,meaning});
+}
+let index=0, score=0, name="", locked=false;
+function renderQuestion(){
+ const q=questions[index]; locked=false;
+ $("progressLabel").textContent=`Question ${index+1} of 100`;
+ $("scoreLabel").textContent=`Score: ${score} / 100`;
+ $("progressBar").style.width=`${index}%`;
+ const parts=q.prompt.split("___");
+ $("questionText").innerHTML=`${escapeHtml(parts[0])}<select id="answerOne" aria-label="First article"><option value="">Artikel 1</option><option>der</option><option>die</option><option>das</option><option>ein</option><option>eine</option></select>${escapeHtml(parts[1])}<select id="answerTwo" aria-label="Second article"><option value="">Artikel 2</option><option>der</option><option>die</option><option>das</option><option>ein</option><option>eine</option></select>${escapeHtml(parts[2]||"")}`;
+ $("feedback").textContent=""; $("feedback").className="feedback";
+ $("translation").classList.add("hidden"); $("nextBtn").disabled=true; $("checkBtn").disabled=false;
+ $("nextBtn").textContent=index===99?"Finish":"Next question";
+}
+$("startBtn").onclick=()=>{
+ name=$("studentName").value.trim();
+ if(!name){$("setupMsg").textContent="Please enter a name or classroom nickname.";return;}
+ $("setup").classList.add("hidden");$("quiz").classList.remove("hidden");$("studentLabel").textContent=`Student: ${name}`;
+ renderQuestion();
+};
+$("checkBtn").onclick=()=>{
+ if(locked)return;
+ const one=$("answerOne").value, two=$("answerTwo").value;
+ if(!one||!two){$("feedback").textContent="Choose both articles first.";return;}
+ const q=questions[index];
+ if(one===q.first && two===q.second){
+  locked=true;score++;$("feedback").textContent="Richtig! Both articles are correct."; $("feedback").className="feedback good";
+  $("translation").textContent="English: "+q.meaning;$("translation").classList.remove("hidden");
+  $("answerOne").disabled=true;$("answerTwo").disabled=true;$("checkBtn").disabled=true;$("nextBtn").disabled=false;
+  $("scoreLabel").textContent=`Score: ${score} / 100`;
+ }else{$("feedback").textContent="Not quite. Try both articles again. The answers are not revealed."; $("feedback").className="feedback bad";}
+};
+$("nextBtn").onclick=async()=>{
+ if(index<99){index++;renderQuestion();return;}
+ $("quiz").classList.add("hidden");$("finished").classList.remove("hidden");
+ $("finalText").textContent=`${name}, your final score is ${score} out of 100.`;
+ if(!ready){$("saveStatus").textContent="Not saved: Firebase has not been configured yet.";return;}
+ $("saveStatus").textContent="Saving your score…";
+ try{
+  await addDoc(collection(db,"scores"),{uid:auth.currentUser.uid,name,score,total:100,completedAt:serverTimestamp()});
+  $("saveStatus").textContent="Your score has been saved to the shared scoreboard.";
+  await loadScores();
+ }catch(e){console.error(e);$("saveStatus").textContent="Could not save the score. Please check Firestore rules and internet connection.";}
+};
+$("quitBtn").onclick=()=>{if(confirm("Exit this practice? Your unfinished score will not be submitted.")){$("quiz").classList.add("hidden");$("setup").classList.remove("hidden");}};
+async function loadScores(){
+ if(!ready){$("boardStatus").textContent="Firebase is not configured.";return;}
+ $("boardStatus").textContent="Loading…";
+ try{
+  const q=query(collection(db,"scores"),orderBy("score","desc"),limit(100));
+  const snap=await getDocs(q);
+  const scores=snap.docs.map(d=>d.data());
+  $("scoreRows").innerHTML=scores.length?scores.map((s,i)=>`<tr><td>${i+1}</td><td>${escapeHtml(s.name||"Student")}</td><td>${Number(s.score)||0} / 100</td><td>${s.completedAt?.toDate?s.completedAt.toDate().toLocaleDateString():"—"}</td></tr>`).join(""):'<tr><td colspan="4">No completed scores yet.</td></tr>';
+  $("boardStatus").textContent=`${scores.length} completed score(s)`;
+ }catch(e){console.error(e);$("boardStatus").textContent="Could not load scores. Check Firestore rules and index settings.";}
+}
+function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+$("refreshBtn").onclick=loadScores;$("showBoardBtn").onclick=()=>{ $("finished").classList.add("hidden");$("board").scrollIntoView({behavior:"smooth"}); };
+if(ready) await loadScores();
+</script>
+</body></html>
